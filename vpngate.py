@@ -734,11 +734,28 @@ def dedupe_nodes(nodes: Iterable[Node]) -> list[Node]:
 
 
 def prioritize(nodes: list[Node]) -> list[Node]:
-    """按 Ping 升序、Score 降序预排序，让抽样先测质量更好的节点。"""
-    return sorted(
+    """优先 SG/KR/US/CA 各取最多 40 个（组内按 Ping 升序、Score 降序），再按该顺序补齐其余节点。"""
+    sorted_nodes = sorted(
         nodes,
         key=lambda n: (n.ping is None, n.ping or 0, -(n.score or 0), n.host),
     )
+    by_country: dict[str, list[Node]] = {}
+    for node in sorted_nodes:
+        by_country.setdefault(node.country_code, []).append(node)
+    selected: list[Node] = []
+    seen: set[tuple[str, int]] = set()
+    for country_code in ("SG", "KR", "US", "CA"):
+        for node in by_country.get(country_code, [])[:40]:
+            key = (node.host, node.port)
+            if key not in seen:
+                seen.add(key)
+                selected.append(node)
+    for node in sorted_nodes:
+        key = (node.host, node.port)
+        if key not in seen:
+            seen.add(key)
+            selected.append(node)
+    return selected
 
 
 # ---------------------------------------------------------------------------
